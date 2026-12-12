@@ -1,0 +1,56 @@
+services:
+  yggdrasil:
+    image: rusball/yggdrasil:latest
+    container_name: yggdrasil
+    restart: unless-stopped
+
+    cap_add:
+      - NET_ADMIN
+
+#    network_mode: "host" 
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - ./yggdrasil-conf:/app
+      - yggdrasil-run:/run/yggdrasil
+    entrypoint: ["/app/ygg-entry.sh"]
+
+
+  socat-relay-ssh:
+    image: alpine/socat:latest
+    # Слушаем порт на Yggdrasil-интерфейсе и передаем на хост.
+    # ВНИМАНИЕ: замените "yggdrasil-ip" на реальный IPv6-адрес вашего Yggdrasil-интерфейса.
+    command: TCP6-LISTEN:1488,fork TCP:172.17.0.1:22
+    # Чтобы socat мог слушать порты ниже 1024 или специфические адреса,
+    # могут потребоваться capabilities. Для портов >1024 обычно не нужно.
+    # cap_add:
+    #   - NET_BIND_SERVICE
+    depends_on:
+      - yggdrasil
+    # Этот сервис должен находиться в той же сети, что и Yggdrasil,
+    # чтобы видеть его интерфейсы, либо использовать 
+    network_mode: "service:yggdrasil"
+  yggdrasil-peer-finder:
+    image: ghcr.io/kei9taed/yggdrasil-peer-finder:latest
+    container_name: yggdrasil-peer-finder
+    restart: unless-stopped
+    volumes:
+      # Ваша директория с конфигурацией/данными для peer-finder
+      - ./ygg-peer-finder:/etc/ygg-picker
+      # Общий volume для доступа к сокету Yggdrasil (доступ только для чтения)
+      - yggdrasil-run:/run/yggdrasil
+    depends_on:
+       - yggdrasil
+#    tmpfs:
+#      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+#    network_mode: "service:yggdrasil"
+    # Если сервису нужен доступ к сети Yggdrasil, добавьте:
+    # network_mode: "service:yggdrasil"
+
+volumes:
+  # Объявляем volume, который будет общим для yggdrasil и peer-finder
+  yggdrasil-run:
